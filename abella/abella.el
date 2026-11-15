@@ -41,6 +41,26 @@ processed commands one at a time."
   (when (string-match "Proof \\(?:completed\\|ABORTED\\)\\b" output)
     (proof-clean-buffer proof-goals-buffer)))
 
+(defun abella-script-parse-function ()
+  "Find the end of the next Abella command.
+Like `proof-script-generic-parse-cmdend', but also recognizes
+subgoal bullets (`-', `+', `*', or longer runs of one of these),
+which are complete commands without a terminating period.  A `-'
+followed by `>' starts `->' and a `*' run followed by `/' ends a
+comment, so neither is a bullet; any other follower is allowed, so
+`-search.' also starts with a bullet, as in Abella itself."
+  (let ((start (point)))
+    (if (looking-at "\\=\\(?1:-+\\|\\++\\|\\*+\\)")
+        (let ((bullet (match-string 1)))
+          (goto-char (match-end 1))
+          (if (or (and (string= bullet "-") (eq (char-after) ?>))
+                  (and (string-prefix-p "*" bullet) (eq (char-after) ?/)))
+              ;; `->' or `*/': not a bullet; parse normally.
+              (progn (goto-char start)
+                     (proof-script-generic-parse-cmdend))
+            'cmd))
+      (proof-script-generic-parse-cmdend))))
+
 (proof-easy-config 'abella "Abella"
   proof-prog-name abella-prog-name
   proof-terminal-string "."
@@ -50,6 +70,7 @@ processed commands one at a time."
   proof-script-comment-start-regexp "%\\|/\\*"
   proof-script-comment-end-regexp "\\*/\\|\n"
   proof-script-fly-past-comments t
+  proof-script-parse-function #'abella-script-parse-function
   proof-script-syntax-table-entries abella-syntax-table-entries
   proof-shell-syntax-table-entries abella-syntax-table-entries
   proof-script-font-lock-keywords abella-font-lock-keywords
@@ -63,7 +84,7 @@ processed commands one at a time."
   ;; Match a whole sequent (context through the rule line) in one go.
   ;; Other subgoals start with "Subgoal N is:" and have no rule line.
   proof-shell-start-goals-regexp
-  "^\\(?:Variables:\\|Subgoal [^ \n]*:\\|[^ \t\n]+ : \\)\\(?:[^\n]*\n\\)*=+$\\|^=+$"
+  "^\\(?:Variables:\\|Subgoal [^ \n]*:\\|[^ \t\n]+ : \\)\\(?:[^\n]*\n\\)*=+$\\|^=+$\\|^Subgoal completed\\. Focus next subgoal with bullet \\S-+ ([0-9]+ subgoals? remaining)\\."
   proof-shell-end-goals-regexp "^Proof \\(?:completed\\|ABORTED\\)\\b"
   proof-shell-proof-completed-regexp "Proof \\(?:completed\\|ABORTED\\)\\b"
   proof-shell-error-regexp

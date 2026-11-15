@@ -55,6 +55,14 @@
     "[" "]" "{" "}" "=" ":" ";" "," "." "\\")
   "Abella operators and structural punctuation.")
 
+(defconst abella-bullet-regexp
+  "^\\s-*\\(?1:-+\\|\\++\\|\\*+\\)\\s-*$"
+  "Regular expression matching an Abella subgoal bullet alone on a line.
+Group 1 is the bullet itself: `-', `+', or `*', or a longer run of
+one of these characters.  `->' and `*/' are not matched, nor is a
+bullet with trailing text such as `-search.' (those are still
+bullets for `abella-script-parse-function').")
+
 (defun abella--keyword-regexp (keywords)
   "Return a regexp matching any of KEYWORDS as one Abella identifier."
   (concat "\\_<\\(" (regexp-opt keywords) "\\)"
@@ -63,6 +71,7 @@
 (defconst abella-font-lock-keywords
   (list
    (cons (regexp-opt abella-operator-keywords) 'font-lock-builtin-face)
+   (list abella-bullet-regexp 1 'font-lock-function-name-face)
    (cons (abella--keyword-regexp abella-top-builtin-keywords)
          '(1 font-lock-builtin-face))
    (cons (abella--keyword-regexp abella-top-command-keywords)
@@ -80,7 +89,8 @@
   "Font-lock keywords for Abella scripts.")
 
 (defconst abella-goals-font-lock-keywords
-  '(("\\<Subgoal\\>" . font-lock-keyword-face))
+  '(("\\<Subgoal\\>" . font-lock-keyword-face)
+    ("\\<Subgoal completed\\>" . font-lock-keyword-face))
   "Font-lock keywords for Abella goals buffers.")
 
 (defconst abella-response-font-lock-keywords
