@@ -41,14 +41,124 @@ processed commands one at a time."
   (when (string-match "Proof \\(?:completed\\|ABORTED\\)\\b" output)
     (proof-clean-buffer proof-goals-buffer)))
 
+(defconst abella--name-regexp
+  "\\=[A-Za-z=`'?$][A-Za-z=`'?$0-9_/*@+#!~-]*"
+  "Regular expression matching an Abella identifier at point.")
+
+(defun abella--skip-trivia ()
+  "Skip whitespace, `%' line comments, and nested `/* ... */' comments.
+Return non-nil on success, or nil if an unclosed block comment is hit."
+  (let ((ok t)
+        (advanced t))
+    (while (and ok advanced)
+      (setq advanced nil)
+      (when (looking-at "\\=[ \t\r\n]+")
+        (goto-char (match-end 0))
+        (setq advanced t))
+      (cond
+       ((looking-at "\\=%[^\n]*")
+        (goto-char (match-end 0))
+        (setq advanced t))
+       ((looking-at "\\=/\\*")
+        (goto-char (match-end 0))
+        (let ((depth 1))
+          (while (and (> depth 0)
+                      (re-search-forward "/\\*\\|\\*/" nil t))
+            (if (string= (match-string 0) "/*")
+                (setq depth (1+ depth))
+              (setq depth (1- depth))))
+          (if (> depth 0)
+              (setq ok nil)
+            (setq advanced t))))))
+    ok))
+
+(defun abella--try-parse-subgoal-spec ()
+  "Try to parse a subgoal naming hint (`hspec =>') starting at point.
+If successful, leave point right after `=>' and return non-nil.
+Otherwise restore point and return nil."
+  (let ((start (point)))
+    (if (not (abella--skip-trivia))
+        (progn (goto-char start) nil)
+      (cond
+       ((eq (char-after) ?\[)
+        (forward-char 1)
+        (let ((done nil)
+              (valid t))
+          (while (and valid (not done))
+            (if (not (abella--skip-trivia))
+                (setq valid nil)
+              (cond
+               ((eq (char-after) ?\])
+                (forward-char 1)
+                (setq done t))
+               ((memq (char-after) '(?| ?! ?_))
+                (forward-char 1))
+               ((looking-at abella--name-regexp)
+                (let ((word (match-string-no-properties 0)))
+                  (goto-char (match-end 0))
+                  (when (or (eq (char-after) ?.)
+                            (member word abella-all-keywords))
+                    (setq valid nil))))
+               (t (setq valid nil)))))
+          (if (and valid done (abella--skip-trivia) (looking-at "\\==>"))
+              (progn (goto-char (match-end 0)) t)
+            (goto-char start)
+            nil)))
+       (t
+        (let ((has-hint nil)
+              (done nil)
+              (valid t))
+          (while (and valid (not done))
+            (if (not (abella--skip-trivia))
+                (setq valid nil)
+              (cond
+               ((looking-at "\\==>")
+                (if has-hint
+                    (progn (goto-char (match-end 0))
+                           (setq done t))
+                  (setq valid nil)))
+               ((eq (char-after) ?!)
+                (forward-char 1)
+                (if (not (abella--skip-trivia))
+                    (setq valid nil)
+                  (cond
+                   ((eq (char-after) ?_)
+                    (forward-char 1)
+                    (setq has-hint t))
+                   ((and (not (looking-at "\\==>"))
+                         (looking-at abella--name-regexp))
+                    (let ((word (match-string-no-properties 0)))
+                      (goto-char (match-end 0))
+                      (if (or (eq (char-after) ?.)
+                              (member word abella-all-keywords))
+                          (setq valid nil)
+                        (setq has-hint t))))
+                   (t (setq valid nil)))))
+               ((eq (char-after) ?_)
+                (forward-char 1)
+                (setq has-hint t))
+               ((looking-at abella--name-regexp)
+                (let ((word (match-string-no-properties 0)))
+                  (goto-char (match-end 0))
+                  (if (or (eq (char-after) ?.)
+                          (member word abella-all-keywords))
+                      (setq valid nil)
+                    (setq has-hint t))))
+               (t (setq valid nil)))))
+          (if (and valid done)
+              t
+            (goto-char start)
+            nil)))))))
+
 (defun abella-script-parse-function ()
   "Find the end of the next Abella command.
 Like `proof-script-generic-parse-cmdend', but also recognizes
-subgoal bullets (`-', `+', `*', or longer runs of one of these),
-which are complete commands without a terminating period.  A `-'
-followed by `>' starts `->' and a `*' run followed by `/' ends a
-comment, so neither is a bullet; any other follower is allowed, so
-`-search.' also starts with a bullet, as in Abella itself."
+subgoal bullets (`-', `+', `*', or longer runs of one of these)
+and subgoal naming hints (`hspec =>' or `[...] =>'), which are
+complete commands without a terminating period.  A `-' followed by
+`>' starts `->' and a `*' run followed by `/' ends a comment, so
+neither is a bullet; any other follower is allowed, so `-search.'
+also starts with a bullet, as in Abella itself."
   (let ((start (point)))
     (if (looking-at "\\=\\(?1:-+\\|\\++\\|\\*+\\)")
         (let ((bullet (match-string 1)))
@@ -59,7 +169,9 @@ comment, so neither is a bullet; any other follower is allowed, so
               (progn (goto-char start)
                      (proof-script-generic-parse-cmdend))
             'cmd))
-      (proof-script-generic-parse-cmdend))))
+      (if (abella--try-parse-subgoal-spec)
+          'cmd
+        (proof-script-generic-parse-cmdend)))))
 
 (proof-easy-config 'abella "Abella"
   proof-prog-name abella-prog-name

@@ -30,8 +30,8 @@
   '("abbrev" "all" "apply" "assert" "backchain" "case" "clear"
     "coinduction" "compute" "cut" "fchain" "from" "induction"
     "inst" "intros" "keep" "left" "monotone" "on" "permute"
-    "rename" "right" "search" "split" "split*" "to" "unabbrev"
-    "unfold" "with" "witness")
+    "rename" "repeat" "right" "search" "split" "split*" "to"
+    "try" "unabbrev" "unfold" "with" "witness")
   "Abella proof commands.")
 
 (defconst abella-proof-spec-keywords
@@ -50,18 +50,29 @@
   '("accum_sig" "accumulate" "end" "module" "sig")
   "Lambda Prolog keywords used in Abella specification files.")
 
+(defconst abella-all-keywords
+  (append abella-top-builtin-keywords
+          abella-top-command-keywords
+          abella-proof-command-keywords
+          abella-proof-spec-keywords
+          abella-term-keywords
+          abella-signature-keywords
+          abella-lprolog-keywords)
+  "All reserved Abella and Lambda Prolog keywords.")
+
 (defconst abella-operator-keywords
   '("=>" "|-" "<=" "->" ":=" ":-" "::" "/\\" "\\/" "&"
     "[" "]" "{" "}" "=" ":" ";" "," "." "\\")
   "Abella operators and structural punctuation.")
 
 (defconst abella-bullet-regexp
-  "^\\s-*\\(?1:-+\\|\\++\\|\\*+\\)\\s-*$"
-  "Regular expression matching an Abella subgoal bullet alone on a line.
+  "^\\s-*\\(?1:-+\\|\\++\\|\\*+\\)\\(?:[ \t]\\|$\\)"
+  "Regular expression matching an Abella subgoal bullet at line start.
 Group 1 is the bullet itself: `-', `+', or `*', or a longer run of
-one of these characters.  `->' and `*/' are not matched, nor is a
-bullet with trailing text such as `-search.' (those are still
-bullets for `abella-script-parse-function').")
+one of these characters, followed by horizontal whitespace or end of
+line.  `->', `*/', and attached forms such as `-search.' are not
+matched (though attached forms are still bullets for
+`abella-script-parse-function').")
 
 (defun abella--keyword-regexp (keywords)
   "Return a regexp matching any of KEYWORDS as one Abella identifier."
